@@ -15,7 +15,8 @@ export default function PresentationMode() {
   const [isFullscreen, setIsFullscreen] = useState(false)
   const [isPlaying, setIsPlaying] = useState(false)
   const [playInterval, setPlayInterval] = useState(5000)
-  const containerRef = useRef<HTMLDivElement>(null)
+  const fullscreenRef = useRef<HTMLDivElement>(null)
+  const exportRef = useRef<HTMLDivElement>(null)
   const timerRef = useRef<NodeJS.Timeout | null>(null)
   const isExitingRef = useRef(false)
 
@@ -38,9 +39,10 @@ export default function PresentationMode() {
     
     if (!isFullscreen) {
       try {
-        await containerRef.current?.requestFullscreen()
+        await fullscreenRef.current?.requestFullscreen()
       } catch (error) {
         console.warn('进入全屏失败:', error)
+        alert('全屏失败，请检查浏览器权限设置')
       }
     } else {
       await exitFullscreen()
@@ -180,10 +182,10 @@ export default function PresentationMode() {
   }, [isPresentationMode, setCurrentPage])
 
   const handleExportImage = async () => {
-    if (!containerRef.current) return
+    if (!exportRef.current) return
 
     try {
-      const canvas = await html2canvas(containerRef.current, {
+      const canvas = await html2canvas(exportRef.current, {
         backgroundColor: '#ffffff',
         scale: 2
       })
@@ -204,7 +206,7 @@ export default function PresentationMode() {
   }
 
   return (
-    <div className="fixed inset-0 bg-gray-900 z-50 flex flex-col">
+    <div ref={fullscreenRef} className="fixed inset-0 bg-gray-900 z-50 flex flex-col">
       <div className="flex items-center justify-between px-6 py-4 bg-gray-800 text-white">
         <div className="flex items-center gap-4">
           <h2 className="text-lg font-semibold">演示模式</h2>
@@ -279,7 +281,7 @@ export default function PresentationMode() {
       </div>
 
       <div
-        ref={containerRef}
+        ref={exportRef}
         className="flex-1 flex items-center justify-center p-8 overflow-hidden"
       >
         {currentChart ? (

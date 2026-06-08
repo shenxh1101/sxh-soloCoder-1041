@@ -15,12 +15,30 @@ interface ValidationResult {
   message: string
   requiredFields: string[]
   missingFields: string[]
+  invalidFields?: { field: string; row: number; value: string }[]
 }
 
 const requiredFields: Record<DataType, string[]> = {
   sales: ['日期', '门店', '金额'],
   traffic: ['日期', '门店', '客流量'],
   inventory: ['日期', '门店', '商品', '库存数量']
+}
+
+const numericFields: Record<DataType, string[]> = {
+  sales: ['金额', '数量', '客人数'],
+  traffic: ['时段', '客流量'],
+  inventory: ['库存数量', '销售数量', '周转率']
+}
+
+const fieldLabels: Record<string, string> = {
+  '金额': '金额',
+  '数量': '数量',
+  '客人数': '客人数',
+  '时段': '时段',
+  '客流量': '客流量',
+  '库存数量': '库存数量',
+  '销售数量': '销售数量',
+  '周转率': '周转率'
 }
 
 const fieldAliases: Record<string, string[]> = {
@@ -67,7 +85,9 @@ export default function DataImport() {
 
   const validateData = (data: any[], type: DataType): ValidationResult => {
     const required = requiredFields[type]
+    const numeric = numericFields[type]
     const missing: string[] = []
+    const invalidFields: { field: string; row: number; value: string }[] = []
 
     if (data.length === 0) {
       return {
@@ -116,11 +136,46 @@ export default function DataImport() {
       }
     }
 
+    for (let i = 0; i < data.length; i++) {
+      const row = data[i]
+      for (const field of numeric) {
+        const value = findFieldValue(row, field)
+        if (value !== undefined && value !== null && value !== '') {
+          const numValue = Number(value)
+          if (isNaN(numValue)) {
+            invalidFields.push({
+              field,
+              row: i + 2,
+              value: String(value)
+            })
+          }
+        }
+      }
+    }
+
+    if (invalidFields.length > 0) {
+      const uniqueFields = Array.from(new Set(invalidFields.map(f => f.field)))
+      const examples = invalidFields.slice(0, 3).map(f => 
+        `第${f.row}行"${fieldLabels[f.field] || f.field}"列值为"${f.value}"`
+      ).join('；')
+      
+      const fieldList = uniqueFields.map(f => fieldLabels[f] || f).join('、')
+      
+      return {
+        valid: false,
+        message: `数字字段包含非法值：${fieldList}。示例错误：${examples}${invalidFields.length > 3 ? `...（共${invalidFields.length}处错误）` : ''}。请确保这些列只包含数字。`,
+        requiredFields: required,
+        missingFields: [],
+        invalidFields
+      }
+    }
+
     return {
       valid: true,
       message: '',
       requiredFields: required,
-      missingFields: []
+      missingFields: [],
+      invalidFields: []
     }
   }
 
@@ -298,18 +353,30 @@ export default function DataImport() {
         const target = e.target as HTMLInputElement
         const file = target.files?.[0]
         
-        if (file) {
-          await handleFileSelected(type, file)
-        } else {
+        try {
+          if (file) {
+            await handleFileSelected(type, file)
+          } else {
+            setResult({
+              success: false,
+              count: 0,
+              message: '已取消文件选择'
+            })
+          }
+        } catch (error) {
+          console.error('Handle file error:', error)
           setResult({
             success: false,
             count: 0,
-            message: '已取消文件选择'
+            message: `处理文件失败: ${(error as Error).message}`
           })
+        } finally {
+          setImporting(null)
+          if (fileInput) {
+            fileInput.value = ''
+          }
+          cleanup()
         }
-        
-        setImporting(null)
-        cleanup()
       }
 
       const handleCancel = () => {
