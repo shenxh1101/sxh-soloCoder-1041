@@ -13,5 +13,6 @@
     "resolveJsonModule": true,
     "types": ["node", "electron"]
   },
-  "include": ["main.ts", "preload.ts"]
+  "include": ["main.ts", "preload.ts"],
+  "exclude": ["main.js", "preload.js", "**/*.js.map"]
 }

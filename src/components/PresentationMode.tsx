@@ -17,32 +17,82 @@ export default function PresentationMode() {
   const [playInterval, setPlayInterval] = useState(5000)
   const containerRef = useRef<HTMLDivElement>(null)
   const timerRef = useRef<NodeJS.Timeout | null>(null)
+  const isExitingRef = useRef(false)
 
   const pages = Math.ceil(charts.length / 1)
   const currentChart = charts[currentPage]
 
-  const toggleFullscreen = useCallback(async () => {
-    if (!isFullscreen) {
-      await containerRef.current?.requestFullscreen()
-      setIsFullscreen(true)
-    } else {
-      await document.exitFullscreen()
-      setIsFullscreen(false)
+  const exitFullscreen = useCallback(async () => {
+    if (document.fullscreenElement) {
+      try {
+        await document.exitFullscreen()
+      } catch (error) {
+        console.warn('退出全屏失败:', error)
+      }
     }
-  }, [isFullscreen])
+    setIsFullscreen(false)
+  }, [])
+
+  const toggleFullscreen = useCallback(async () => {
+    if (isExitingRef.current) return
+    
+    if (!isFullscreen) {
+      try {
+        await containerRef.current?.requestFullscreen()
+      } catch (error) {
+        console.warn('进入全屏失败:', error)
+      }
+    } else {
+      await exitFullscreen()
+    }
+  }, [isFullscreen, exitFullscreen])
+
+  const exitPresentationMode = useCallback(async () => {
+    if (isExitingRef.current) return
+    isExitingRef.current = true
+
+    try {
+      setIsPlaying(false)
+      
+      if (timerRef.current) {
+        clearInterval(timerRef.current)
+        timerRef.current = null
+      }
+
+      await exitFullscreen()
+
+      setTimeout(() => {
+        setPresentationMode(false)
+        setCurrentPage(0)
+        isExitingRef.current = false
+      }, 100)
+    } catch (error) {
+      console.error('退出演示模式失败:', error)
+      setPresentationMode(false)
+      setCurrentPage(0)
+      isExitingRef.current = false
+    }
+  }, [setPresentationMode, setCurrentPage, exitFullscreen])
 
   useEffect(() => {
     const handleFullscreenChange = () => {
-      setIsFullscreen(!!document.fullscreenElement)
+      const isNowFullscreen = !!document.fullscreenElement
+      setIsFullscreen(isNowFullscreen)
+      
+      if (!isNowFullscreen && isPresentationMode) {
+        setIsFullscreen(false)
+      }
     }
     document.addEventListener('fullscreenchange', handleFullscreenChange)
     return () => document.removeEventListener('fullscreenchange', handleFullscreenChange)
-  }, [])
+  }, [isPresentationMode])
 
   useEffect(() => {
-    if (isPlaying && pages > 1) {
+    if (isPlaying && pages > 1 && !isExitingRef.current) {
       timerRef.current = setInterval(() => {
-        setCurrentPage((currentPage + 1) % pages)
+        if (!isExitingRef.current) {
+          setCurrentPage((prev: number) => (prev + 1) % pages)
+        }
       }, playInterval)
     } else if (timerRef.current) {
       clearInterval(timerRef.current)
@@ -51,17 +101,24 @@ export default function PresentationMode() {
     return () => {
       if (timerRef.current) {
         clearInterval(timerRef.current)
+        timerRef.current = null
       }
     }
-  }, [isPlaying, playInterval, currentPage, pages, setCurrentPage])
+  }, [isPlaying, playInterval, pages, setCurrentPage])
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (!isPresentationMode) return
+      if (!isPresentationMode || isExitingRef.current) return
       
       switch (e.key) {
         case 'Escape':
-          setPresentationMode(false)
+          e.preventDefault()
+          e.stopPropagation()
+          if (isFullscreen) {
+            exitFullscreen()
+          } else {
+            exitPresentationMode()
+          }
           break
         case 'ArrowLeft':
         case 'PageUp':
@@ -82,9 +139,45 @@ export default function PresentationMode() {
       }
     }
 
-    window.addEventListener('keydown', handleKeyDown)
-    return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [isPresentationMode, currentPage, pages, isPlaying, setCurrentPage, setPresentationMode, toggleFullscreen])
+    window.addEventListener('keydown', handleKeyDown, { capture: true })
+    return () => window.removeEventListener('keydown', handleKeyDown, { capture: true })
+  }, [isPresentationMode, currentPage, pages, isPlaying, isFullscreen, setCurrentPage, toggleFullscreen, exitFullscreen, exitPresentationMode])
+
+  useEffect(() => {
+    if (isPresentationMode) {
+      const styleId = 'presentation-mode-style'
+      let styleElement = document.getElementById(styleId) as HTMLStyleElement
+      if (!styleElement) {
+        styleElement = document.createElement('style')
+        styleElement.id = styleId
+        styleElement.textContent = `
+          footer { display: none !important; }
+          body { overflow: hidden !important; }
+        `
+        document.head.appendChild(styleElement)
+      }
+    } else {
+      const styleElement = document.getElementById('presentation-mode-style')
+      if (styleElement) {
+        styleElement.remove()
+      }
+      setIsPlaying(false)
+      setIsFullscreen(false)
+      setCurrentPage(0)
+      isExitingRef.current = false
+      if (timerRef.current) {
+        clearInterval(timerRef.current)
+        timerRef.current = null
+      }
+    }
+
+    return () => {
+      const styleElement = document.getElementById('presentation-mode-style')
+      if (styleElement) {
+        styleElement.remove()
+      }
+    }
+  }, [isPresentationMode, setCurrentPage])
 
   const handleExportImage = async () => {
     if (!containerRef.current) return
@@ -177,7 +270,7 @@ export default function PresentationMode() {
           </button>
 
           <button
-            onClick={() => setPresentationMode(false)}
+            onClick={exitPresentationMode}
             className="px-4 py-2 bg-red-500 rounded-lg text-sm hover:bg-red-600 transition-colors"
           >
             ✕ 退出

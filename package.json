@@ -7,9 +7,10 @@
     "dev": "vite",
     "build": "tsc && vite build",
     "preview": "vite preview",
+    "build:electron": "tsc --project electron/tsconfig.json",
     "electron": "wait-on http://localhost:5173 && electron .",
-    "electron:dev": "concurrently -k \"npm:dev\" \"npm:electron\"",
-    "electron:build": "npm run build && electron-builder",
+    "electron:dev": "npm run build:electron && concurrently -k \"npm:dev\" \"npm:electron\"",
+    "electron:build": "npm run build && npm run build:electron && electron-builder",
     "postinstall": "electron-builder install-app-deps"
   },
   "dependencies": {

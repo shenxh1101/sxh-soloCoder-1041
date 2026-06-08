@@ -82,7 +82,7 @@ interface StoreState extends AppState {
   deleteTemplate: (id: string) => void
   duplicatePage: () => void
   setPresentationMode: (isPresentation: boolean) => void
-  setCurrentPage: (page: number) => void
+  setCurrentPage: (page: number | ((prev: number) => number)) => void
 }
 
 export const useStore = create<StoreState>()(
@@ -204,14 +204,19 @@ export const useStore = create<StoreState>()(
       },
 
       setPresentationMode: (isPresentation) => set({ isPresentationMode: isPresentation }),
-      setCurrentPage: (page) => set({ currentPage: page })
+      setCurrentPage: (page) => set((state) => ({ 
+        currentPage: typeof page === 'function' ? page(state.currentPage) : page 
+      }))
     }),
     {
       name: 'store-data-visualizer',
       partialize: (state) => ({
         templates: state.templates,
         charts: state.charts,
-        filters: state.filters
+        filters: state.filters,
+        salesData: state.salesData,
+        trafficData: state.trafficData,
+        inventoryData: state.inventoryData
       })
     }
   )

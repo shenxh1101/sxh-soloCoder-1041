@@ -8,7 +8,7 @@ import PresentationMode from './components/PresentationMode'
 import { useStore } from './store/useStore'
 
 function App() {
-  const { loadMockData, salesData, trafficData, inventoryData, isPresentationMode } = useStore()
+  const { loadMockData, salesData, trafficData, inventoryData } = useStore()
 
   useEffect(() => {
     if (salesData.length === 0 && trafficData.length === 0 && inventoryData.length === 0) {
@@ -40,12 +40,6 @@ function App() {
       </footer>
 
       <PresentationMode />
-
-      {isPresentationMode && (
-        <style>{`
-          footer { display: none; }
-        `}</style>
-      )}
     </div>
   )
 }
